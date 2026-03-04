@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>7Cs Team Soul – Player</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+
+    body {
+      background-color: #0d0d0d;
+      font-family: 'Courier New', monospace;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+    }
+
+    /* ── Neon colours ── */
+    .neon-pink  { color: #ff006e; }
+    .neon-green { color: #00ff88; }
+
+    /* ── Animations ── */
+    @keyframes flicker {
+      0%,100% { opacity: 1; }
+      92%  { opacity: 1; }
+      93%  { opacity: 0.4; }
+      94%  { opacity: 1; }
+      96%  { opacity: 0.7; }
+    }
+    .neon-flicker { animation: flicker 4s infinite; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      width: 46px; height: 46px;
+      border: 3px solid #1a1a1a;
+      border-top-color: #ff006e;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes breathe-pink {
+      0%,100% { box-shadow: 0 0 12px #ff006e, 0 0 24px rgba(255,0,110,0.4); }
+      50%      { box-shadow: 0 0 28px #ff006e, 0 0 60px rgba(255,0,110,0.5), 0 0 90px rgba(255,0,110,0.2); }
+    }
+    @keyframes breathe-green {
+      0%,100% { box-shadow: 0 0 12px #00ff88, 0 0 24px rgba(0,255,136,0.4); }
+      50%      { box-shadow: 0 0 28px #00ff88, 0 0 60px rgba(0,255,136,0.5), 0 0 90px rgba(0,255,136,0.2); }
+    }
+    @keyframes slide-up {
+      from { transform: translateY(28px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+    @keyframes pop-in {
+      0%   { transform: scale(0.6); opacity: 0; }
+      70%  { transform: scale(1.06); }
+      100% { transform: scale(1);   opacity: 1; }
+    }
+    @keyframes idle-pulse {
+      0%,100% { opacity: 0.3; transform: scale(1); }
+      50%      { opacity: 0.7; transform: scale(1.08); }
+    }
+
+    .slide-up { animation: slide-up 0.4s ease both; }
+    .pop-in   { animation: pop-in  0.35s ease both; }
+
+    /* ── Vote button ── */
+    .btn-vote {
+      width: 200px; height: 200px;
+      border-radius: 50%;
+      border: 3px solid #ff006e;
+      background: rgba(255, 0, 110, 0.08);
+      color: #ff006e;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      font-weight: bold;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.3s ease, border-color 0.3s ease;
+      animation: breathe-pink 2.2s ease-in-out infinite;
+      -webkit-user-select: none;
+      user-select: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-vote.voted {
+      border-color: #00ff88;
+      background: rgba(0, 255, 136, 0.12);
+      color: #00ff88;
+      animation: breathe-green 2.2s ease-in-out infinite;
+      cursor: default;
+    }
+    .btn-vote:not(.voted):active {
+      transform: scale(0.93);
+    }
+
+    /* ── Idle pulsing dot ── */
+    .idle-dot {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      border: 2px solid #ff006e;
+      animation: idle-pulse 2.5s ease-in-out infinite;
+    }
+
+    /* ── Screen utility ── */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      transition: opacity 0.25s ease;
+    }
+    .screen.hidden { display: none; }
+
+    /* ── Input ── */
+    input[type="text"] {
+      background: transparent;
+      border: 1px solid #2a2a2a;
+      color: white;
+      width: 100%;
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-size: 1.1rem;
+      font-family: 'Courier New', monospace;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { border-color: #ff006e; }
+
+    /* ── Connection status dot ── */
+    #conn-dot {
+      position: fixed;
+      top: 14px; right: 14px;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #333;
+      transition: background 0.4s;
+      z-index: 50;
+    }
+    #conn-dot.online       { background: #00ff88; box-shadow: 0 0 6px #00ff88; }
+    #conn-dot.connecting   { background: #facc15; }
+    #conn-dot.disconnected { background: #ff006e; }
+  </style>
+</head>
+<body class="min-h-screen text-white">
+
+  <!-- Connection dot (always visible) -->
+  <div id="conn-dot" title="Connection status"></div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: LOGIN
+  ═══════════════════════════════════ -->
+  <div id="screen-login" class="screen">
+    <h1 class="text-3xl font-bold neon-pink neon-flicker mb-1 tracking-widest">◈ 7Cs ◈</h1>
+    <p class="text-gray-600 text-xs mb-10 tracking-widest uppercase">Team Soul Diagnostic</p>
+
+    <div class="w-full max-w-xs slide-up">
+      <label class="text-xs uppercase tracking-widest text-gray-600 block mb-2">Your Name</label>
+      <input id="input-name" type="text" maxlength="24"
+        placeholder="Enter player name…"
+        autocomplete="off" autocorrect="off" spellcheck="false" />
+      <p id="login-error" class="text-red-500 text-xs mt-2 hidden">Please enter your name.</p>
+      <button id="btn-join"
+        class="mt-4 w-full py-3 border border-pink-700 text-pink-400 rounded text-sm uppercase tracking-widest hover:bg-pink-950 transition">
+        Enter the Grid
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: CONNECTING
+  ═══════════════════════════════════ -->
+  <div id="screen-connecting" class="screen hidden">
+    <div class="spinner mb-6"></div>
+    <p class="text-gray-500 text-sm">Connecting to Game Master…</p>
+    <p id="connect-error" class="text-red-500 text-xs mt-5 text-center max-w-xs hidden"></p>
+    <button id="btn-retry"
+      class="hidden mt-4 px-6 py-2 border border-gray-700 text-gray-500 rounded text-xs hover:border-pink-700 hover:text-pink-400 transition">
+      Retry Connection
+    </button>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: WAITING (lobby)
+  ═══════════════════════════════════ -->
+  <div id="screen-waiting" class="screen hidden">
+    <div id="seat-label" class="text-xs tracking-widest text-gray-700 mb-8">SEAT —</div>
+    <div class="idle-dot mb-6"></div>
+    <p class="text-gray-600 text-sm text-center leading-loose">
+      Waiting for the<br>
+      <span class="neon-pink font-bold">Game Master</span>…
+    </p>
+    <p id="waiting-name" class="text-xs text-gray-800 mt-10"></p>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: VOTING
+  ═══════════════════════════════════ -->
+  <div id="screen-voting" class="screen hidden">
+    <div class="text-xs uppercase tracking-widest text-gray-600 mb-1">Current Driver</div>
+    <div id="c-name" class="text-2xl font-bold neon-pink mb-1"></div>
+    <div id="c-desc" class="text-xs text-gray-600 text-center max-w-xs mb-10 leading-relaxed"></div>
+
+    <button id="btn-vote" class="btn-vote pop-in">
+      <span id="vote-icon" class="text-2xl">○</span>
+      <span id="vote-label" class="text-center leading-snug">TAP IF<br>PROBLEM</span>
+    </button>
+
+    <p id="voted-confirm" class="hidden mt-6 text-green-400 text-xs tracking-widest">✓ RESPONSE RECORDED</p>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: ROUND END (between Cs)
+  ═══════════════════════════════════ -->
+  <div id="screen-roundend" class="screen hidden">
+    <div class="spinner mb-6"></div>
+    <p class="text-gray-600 text-sm">Next driver loading…</p>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCREEN: REVEAL
+  ═══════════════════════════════════ -->
+  <div id="screen-reveal" class="screen hidden">
+    <h2 class="text-xl font-bold neon-pink neon-flicker mb-3 tracking-widest">SESSION COMPLETE</h2>
+    <p class="text-gray-600 text-sm text-center leading-loose">
+      The Game Master is<br>revealing your Team Soul.
+    </p>
+    <div class="text-6xl mt-10 neon-green" style="animation: breathe-green 2.5s ease-in-out infinite; border-radius:50%; padding:8px;">◈</div>
+    <p class="text-xs text-gray-800 mt-10 tracking-widest">THANK YOU FOR PARTICIPATING</p>
+  </div>
+
+  <!-- ═══════════════════════════════════
+       SCRIPT
+  ═══════════════════════════════════ -->
+  <script>
+  'use strict';
+
+  const FACILITATOR_ID = 'agency-workshop-7c';
+
+  const CS_DESCRIPTIONS = {
+    Capability:    'Mix of knowledge, skills, and attributes.',
+    Cooperation:   'Psychological safety, trust, and collective efficacy.',
+    Coordination:  'Managing conflict, emotions, and backup support.',
+    Communication: 'Sharing unique info and timely communication.',
+    Cognition:     'Shared understanding of priorities and roles.',
+    Conditions:    'Resources, time, and supportive culture.',
+    Coaching:      'Leadership support and team development.',
+  };
+
+  // ─── Persistent identity ─────────────────────────────────────────
+  function loadIdentity() {
+    let id   = localStorage.getItem('7cs-pid');
+    let name = localStorage.getItem('7cs-pname') || '';
+    if (!id) {
+      id = 'p-' + Math.random().toString(36).slice(2, 11) + '-' + Date.now().toString(36);
+      localStorage.setItem('7cs-pid', id);
+    }
+    return { id, name };
+  }
+
+  let { id: playerId, name: savedName } = loadIdentity();
+  let playerName = savedName;
+  let peer       = null;
+  let hostConn   = null;
+  let currentC   = null;
+  let hasVoted   = false;
+  let reconTimer = null;
+
+  // ─── Screen management ────────────────────────────────────────────
+  const SCREENS = ['login', 'connecting', 'waiting', 'voting', 'roundend', 'reveal'];
+
+  function showScreen(name) {
+    SCREENS.forEach(s => {
+      const el = document.getElementById(`screen-${s}`);
+      el.classList.toggle('hidden', s !== name);
+    });
+  }
+
+  function setConnDot(state) { // 'online' | 'connecting' | 'disconnected'
+    const dot = document.getElementById('conn-dot');
+    dot.className = state;
+  }
+
+  // ─── Login ────────────────────────────────────────────────────────
+  if (savedName) document.getElementById('input-name').value = savedName;
+
+  document.getElementById('btn-join').addEventListener('click', attemptJoin);
+  document.getElementById('input-name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') attemptJoin();
+  });
+
+  function attemptJoin() {
+    const name = document.getElementById('input-name').value.trim();
+    const err  = document.getElementById('login-error');
+    if (!name) { err.classList.remove('hidden'); return; }
+    err.classList.add('hidden');
+
+    playerName = name;
+    localStorage.setItem('7cs-pname', name);
+    showScreen('connecting');
+    setConnDot('connecting');
+    initPeer();
+  }
+
+  document.getElementById('btn-retry').addEventListener('click', () => {
+    document.getElementById('connect-error').classList.add('hidden');
+    document.getElementById('btn-retry').classList.add('hidden');
+    setConnDot('connecting');
+    connectToHost();
+  });
+
+  // ─── PeerJS ───────────────────────────────────────────────────────
+  function initPeer() {
+    if (peer) { try { peer.destroy(); } catch(e) {} }
+
+    peer = new Peer(playerId, { debug: 0 });
+
+    peer.on('open', () => connectToHost());
+
+    peer.on('error', err => {
+      console.warn('[Player] Peer error:', err.type);
+      if (err.type === 'unavailable-id') {
+        // Our cached ID is taken — generate fresh one
+        playerId = 'p-' + Math.random().toString(36).slice(2, 11) + '-' + Date.now().toString(36);
+        localStorage.setItem('7cs-pid', playerId);
+        try { peer.destroy(); } catch(e) {}
+        initPeer();
+        return;
+      }
+      setConnDot('disconnected');
+      scheduleReconnect();
+    });
+
+    peer.on('disconnected', () => {
+      setConnDot('disconnected');
+      scheduleReconnect();
+    });
+  }
+
+  function connectToHost() {
+    clearTimeout(reconTimer);
+    if (hostConn) { try { hostConn.close(); } catch(e) {} hostConn = null; }
+
+    setConnDot('connecting');
+    hostConn = peer.connect(FACILITATOR_ID, { reliable: true });
+
+    // Timeout if host unreachable
+    const timeout = setTimeout(() => {
+      showConnError('Game Master not found. Is the facilitator screen open?');
+    }, 10000);
+
+    hostConn.on('open', () => {
+      clearTimeout(timeout);
+      setConnDot('online');
+      hostConn.send({ type: 'JOIN', playerId, name: playerName });
+    });
+
+    hostConn.on('data', data => {
+      clearTimeout(timeout);
+      handleHostMessage(data);
+    });
+
+    hostConn.on('close', () => {
+      clearTimeout(timeout);
+      setConnDot('disconnected');
+      scheduleReconnect();
+    });
+
+    hostConn.on('error', () => {
+      clearTimeout(timeout);
+      setConnDot('disconnected');
+      scheduleReconnect();
+    });
+  }
+
+  function scheduleReconnect() {
+    clearTimeout(reconTimer);
+    reconTimer = setTimeout(() => {
+      if (!peer || peer.destroyed) { initPeer(); return; }
+      if (peer.disconnected) { try { peer.reconnect(); } catch(e) { initPeer(); } }
+      else { connectToHost(); }
+    }, 3000);
+  }
+
+  function showConnError(msg) {
+    document.getElementById('connect-error').textContent = msg;
+    document.getElementById('connect-error').classList.remove('hidden');
+    document.getElementById('btn-retry').classList.remove('hidden');
+  }
+
+  // ─── Host messages ────────────────────────────────────────────────
+  function handleHostMessage(msg) {
+    switch (msg.type) {
+
+      case 'WELCOME': {
+        if (msg.seat) {
+          document.getElementById('seat-label').textContent  = `SEAT ${msg.seat}`;
+          document.getElementById('waiting-name').textContent = playerName;
+        }
+        if (msg.phase === 'reveal') {
+          showScreen('reveal');
+        } else if (msg.currentC) {
+          currentC  = msg.currentC;
+          hasVoted  = !!msg.hasVoted;
+          showVoting(msg.currentC, hasVoted);
+        } else {
+          showScreen('waiting');
+        }
+        break;
+      }
+
+      case 'START_VOTE': {
+        currentC = msg.c;
+        hasVoted = false;
+        showVoting(msg.c, false);
+        break;
+      }
+
+      case 'ROUND_END': {
+        currentC = null;
+        hasVoted = false;
+        showScreen('roundend');
+        break;
+      }
+
+      case 'REVEAL': {
+        showScreen('reveal');
+        break;
+      }
+
+      case 'HEARTBEAT': {
+        if (hostConn && hostConn.open) {
+          try { hostConn.send({ type: 'HEARTBEAT_ACK' }); } catch(e) {}
+        }
+        break;
+      }
+    }
+  }
+
+  // ─── Voting screen ────────────────────────────────────────────────
+  function showVoting(cKey, voted) {
+    document.getElementById('c-name').textContent = cKey;
+    document.getElementById('c-desc').textContent = CS_DESCRIPTIONS[cKey] || '';
+    applyVoteState(voted);
+    showScreen('voting');
+  }
+
+  function applyVoteState(voted) {
+    const btn     = document.getElementById('btn-vote');
+    const icon    = document.getElementById('vote-icon');
+    const label   = document.getElementById('vote-label');
+    const confirm = document.getElementById('voted-confirm');
+
+    if (voted) {
+      btn.classList.add('voted');
+      icon.textContent  = '✓';
+      label.innerHTML   = 'PROBLEM<br>FLAGGED';
+      confirm.classList.remove('hidden');
+    } else {
+      btn.classList.remove('voted');
+      icon.textContent  = '○';
+      label.innerHTML   = 'TAP IF<br>PROBLEM';
+      confirm.classList.add('hidden');
+    }
+  }
+
+  document.getElementById('btn-vote').addEventListener('click', () => {
+    if (hasVoted || !currentC) return;
+    hasVoted = true;
+    applyVoteState(true);
+    if (hostConn && hostConn.open) {
+      try { hostConn.send({ type: 'VOTE', playerId, c: currentC }); } catch(e) {}
+    }
+  });
+
+  // ─── Boot ─────────────────────────────────────────────────────────
+  showScreen('login');
+  </script>
+</body>
+</html>

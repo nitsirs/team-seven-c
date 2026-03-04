@@ -1,0 +1,158 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Base ── */
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+  background-color: #0d0d0d;
+  font-family: 'Courier New', monospace;
+  color: white;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #111; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+/* ── Neon colours ── */
+.neon-pink  { color: #ff006e; }
+.neon-green { color: #00ff88; }
+
+/* ── Animations ── */
+@keyframes flicker {
+  0%,100% { opacity: 1; }
+  92%  { opacity: 1; }
+  93%  { opacity: 0.4; }
+  94%  { opacity: 1; }
+  96%  { opacity: 0.7; }
+}
+.neon-flicker { animation: flicker 4s infinite; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.spinner {
+  width: 46px; height: 46px;
+  border: 3px solid #1a1a1a;
+  border-top-color: #ff006e;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+.spinner-sm {
+  display: inline-block;
+  width: 18px; height: 18px;
+  border: 2px solid #1a1a1a;
+  border-top-color: #ff006e;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+@keyframes breathe-pink {
+  0%,100% { box-shadow: 0 0 12px #ff006e, 0 0 24px rgba(255,0,110,.4); }
+  50%      { box-shadow: 0 0 28px #ff006e, 0 0 60px rgba(255,0,110,.5), 0 0 90px rgba(255,0,110,.2); }
+}
+@keyframes breathe-green {
+  0%,100% { box-shadow: 0 0 12px #00ff88, 0 0 24px rgba(0,255,136,.4); }
+  50%      { box-shadow: 0 0 28px #00ff88, 0 0 60px rgba(0,255,136,.5), 0 0 90px rgba(0,255,136,.2); }
+}
+@keyframes slide-up {
+  from { transform: translateY(28px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+@keyframes pop-in {
+  0%  { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.06); }
+  100%{ transform: scale(1);   opacity: 1; }
+}
+@keyframes idle-pulse {
+  0%,100% { opacity: 0.3; transform: scale(1); }
+  50%      { opacity: 0.7; transform: scale(1.08); }
+}
+@keyframes pulse-green-card {
+  0%,100% { box-shadow: 0 0 6px #00ff88; }
+  50%      { box-shadow: 0 0 18px #00ff88, 0 0 36px rgba(0,255,136,.35); }
+}
+
+.slide-up  { animation: slide-up 0.4s ease both; }
+.pop-in    { animation: pop-in  0.35s ease both; }
+
+/* ── Player card states ── */
+.player-card { transition: all 0.35s ease; }
+.player-card.voted {
+  border-color: #00ff88 !important;
+  animation: pulse-green-card 2s infinite;
+}
+.player-card.disconnected { opacity: 0.28; }
+
+/* ── Vote button ── */
+.btn-vote {
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  border: 3px solid #ff006e;
+  background: rgba(255,0,110,.08);
+  color: #ff006e;
+  font-family: 'Courier New', monospace;
+  font-size: 0.85rem;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform .15s ease, background .3s ease, border-color .3s ease, color .3s ease;
+  animation: breathe-pink 2.2s ease-in-out infinite;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-vote.voted {
+  border-color: #00ff88;
+  background: rgba(0,255,136,.12);
+  color: #00ff88;
+  animation: breathe-green 2.2s ease-in-out infinite;
+  cursor: default;
+}
+.btn-vote:not(.voted):active { transform: scale(0.93); }
+
+/* ── Idle dot (participant waiting) ── */
+.idle-dot {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  border: 2px solid #ff006e;
+  animation: idle-pulse 2.5s ease-in-out infinite;
+}
+
+/* ── Input ── */
+.neon-input {
+  background: transparent;
+  border: 1px solid #2a2a2a;
+  color: white;
+  width: 100%;
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-size: 1.1rem;
+  font-family: 'Courier New', monospace;
+  outline: none;
+  transition: border-color .2s;
+}
+.neon-input:focus { border-color: #ff006e; }
+
+/* ── Connection dot ── */
+.conn-dot {
+  position: fixed;
+  top: 14px; right: 14px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #333;
+  transition: background .4s;
+  z-index: 50;
+}
+.conn-dot.online       { background: #00ff88; box-shadow: 0 0 6px #00ff88; }
+.conn-dot.connecting   { background: #facc15; }
+.conn-dot.disconnected { background: #ff006e; }

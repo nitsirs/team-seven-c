@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>7Cs Game Master – Team Soul</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      background-color: #0d0d0d;
+      font-family: 'Courier New', monospace;
+    }
+    .neon-pink  { color: #ff006e; }
+    .neon-green { color: #00ff88; }
+
+    .player-card {
+      transition: all 0.35s ease;
+    }
+    .player-card.voted {
+      border-color: #00ff88 !important;
+      box-shadow: 0 0 8px #00ff88, 0 0 18px rgba(0,255,136,0.4);
+    }
+    .player-card.disconnected {
+      opacity: 0.28;
+    }
+
+    @keyframes pulse-pink {
+      0%,100% { box-shadow: 0 0 6px #ff006e; }
+      50%      { box-shadow: 0 0 22px #ff006e, 0 0 40px rgba(255,0,110,0.4); }
+    }
+    @keyframes flicker {
+      0%,100% { opacity: 1; }
+      92% { opacity: 1; }
+      93% { opacity: 0.5; }
+      94% { opacity: 1; }
+      96% { opacity: 0.7; }
+      97% { opacity: 1; }
+    }
+    .pulse-pink    { animation: pulse-pink 2s infinite; }
+    .neon-flicker  { animation: flicker 4s infinite; }
+
+    @keyframes pop-in {
+      from { transform: scale(0.7); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+    .pop-in { animation: pop-in 0.25s ease; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid #333;
+      border-top-color: #ff006e;
+      border-radius: 50%;
+      display: inline-block;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    /* scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #111; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+  </style>
+</head>
+<body class="min-h-screen text-white">
+
+  <!-- ═══ HEADER ═══ -->
+  <header class="border-b border-gray-900 px-5 py-3 flex items-center justify-between sticky top-0 z-10" style="background:#0d0d0d">
+    <div>
+      <h1 class="text-xl font-bold neon-pink neon-flicker tracking-widest">◈ GAME MASTER ◈</h1>
+      <p class="text-xs text-gray-700 mt-0.5">Peer ID: <span class="text-gray-500">agency-workshop-7c</span></p>
+    </div>
+    <div class="text-right space-y-1">
+      <div id="status-badge" class="text-xs px-3 py-1 rounded-full border border-gray-700 text-gray-500 inline-block">
+        ⬤ Initialising…
+      </div>
+      <div class="text-xs text-gray-600">
+        <span id="player-count-connected">0</span>/<span id="player-count-total">0</span> players
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ MAIN ═══ -->
+  <main class="max-w-6xl mx-auto px-4 py-5">
+
+    <!-- ── VOTING PHASE ── -->
+    <div id="phase-voting">
+
+      <!-- Control panel -->
+      <section class="mb-6">
+        <p class="text-xs uppercase tracking-widest text-gray-600 mb-3">Select Active Driver</p>
+        <div id="c-buttons" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+        <!-- Action buttons -->
+        <div class="flex flex-wrap gap-3 mt-4">
+          <button id="btn-next"
+            class="px-5 py-2 text-sm border border-pink-800 text-pink-500 rounded hover:bg-pink-950 transition disabled:opacity-25 disabled:cursor-not-allowed"
+            disabled>
+            ▶ Next C
+          </button>
+          <button id="btn-reveal"
+            class="px-5 py-2 text-sm border border-yellow-700 text-yellow-500 rounded hover:bg-yellow-950 transition disabled:opacity-25 disabled:cursor-not-allowed"
+            disabled>
+            ✦ Reveal Soul
+          </button>
+        </div>
+
+        <!-- Active C indicator -->
+        <div id="active-c-display" class="hidden mt-4 flex items-center gap-3 flex-wrap">
+          <span class="text-xs text-gray-600 uppercase tracking-widest">Active C:</span>
+          <span id="active-c-name" class="text-2xl font-bold neon-green"></span>
+          <span id="vote-percentage" class="text-sm text-gray-400"></span>
+          <div id="vote-bar-wrap" class="w-48 h-2 bg-gray-800 rounded-full overflow-hidden">
+            <div id="vote-bar" class="h-full rounded-full transition-all duration-500" style="width:0%;background:#00ff88;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Player grid -->
+      <section>
+        <p class="text-xs uppercase tracking-widest text-gray-600 mb-3">Player Grid</p>
+        <div id="player-grid"
+          class="grid gap-3"
+          style="grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));">
+          <!-- empty state -->
+          <div id="empty-state" class="col-span-full text-center py-16 text-gray-700">
+            <div class="text-5xl mb-3">○</div>
+            <p class="text-sm">Waiting for players…</p>
+            <p class="text-xs mt-1 text-gray-800">Share <strong class="text-gray-600">participant.html</strong> with your team</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ── REVEAL PHASE ── -->
+    <div id="phase-reveal" class="hidden">
+      <h2 class="text-center text-2xl font-bold neon-pink neon-flicker mb-8 tracking-widest">◈ TEAM SOUL RADAR ◈</h2>
+      <div class="grid md:grid-cols-2 gap-8 items-center max-w-4xl mx-auto">
+        <canvas id="radar-chart"></canvas>
+        <div>
+          <p class="text-xs uppercase tracking-widest text-gray-600 mb-3">Score Breakdown</p>
+          <div id="score-breakdown" class="space-y-2"></div>
+          <p class="text-xs text-gray-700 mt-4">Higher % = more participants flagged it as a problem.</p>
+        </div>
+      </div>
+      <div class="text-center mt-8">
+        <button id="btn-restart"
+          class="px-8 py-3 border border-pink-700 text-pink-400 rounded hover:bg-pink-950 transition text-sm tracking-widest">
+          ↺ NEW SESSION
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+  'use strict';
+
+  // ─── Constants ───────────────────────────────────────────────────
+  const FACILITATOR_ID     = 'agency-workshop-7c';
+  const HEARTBEAT_INTERVAL = 10000; // ms
+
+  const SEVEN_CS = [
+    { key: 'Capability',    desc: 'Mix of knowledge, skills, and attributes.' },
+    { key: 'Cooperation',   desc: 'Psychological safety, trust, and collective efficacy.' },
+    { key: 'Coordination',  desc: 'Managing conflict, emotions, and backup support.' },
+    { key: 'Communication', desc: 'Sharing unique info and timely communication.' },
+    { key: 'Cognition',     desc: 'Shared understanding of priorities and roles.' },
+    { key: 'Conditions',    desc: 'Resources, time, and supportive culture.' },
+    { key: 'Coaching',      desc: 'Leadership support and team development.' },
+  ];
+
+  // ─── State ───────────────────────────────────────────────────────
+  let peer         = null;
+  let players      = {};        // { playerId → { name, conn, connected, votes, seat } }
+  let seatCounter  = 0;
+  let currentC     = null;      // active C key string
+  let scores       = {};        // { C → pct }
+  let completedCs  = new Set();
+  let phase        = 'lobby';   // 'lobby' | 'voting' | 'reveal'
+  let heartbeatTmr = null;
+
+  // ─── DOM refs ────────────────────────────────────────────────────
+  const $statusBadge    = document.getElementById('status-badge');
+  const $countConn      = document.getElementById('player-count-connected');
+  const $countTotal     = document.getElementById('player-count-total');
+  const $grid           = document.getElementById('player-grid');
+  const $emptyState     = document.getElementById('empty-state');
+  const $activeCDisplay = document.getElementById('active-c-display');
+  const $activeCName    = document.getElementById('active-c-name');
+  const $votePct        = document.getElementById('vote-percentage');
+  const $voteBar        = document.getElementById('vote-bar');
+  const $btnNext        = document.getElementById('btn-next');
+  const $btnReveal      = document.getElementById('btn-reveal');
+  const $phaseVoting    = document.getElementById('phase-voting');
+  const $phaseReveal    = document.getElementById('phase-reveal');
+
+  // ─── Build 7Cs selector buttons ──────────────────────────────────
+  const $cButtons = document.getElementById('c-buttons');
+  SEVEN_CS.forEach(c => {
+    const btn = document.createElement('button');
+    btn.id        = `c-btn-${c.key}`;
+    btn.className = 'c-select-btn text-left px-3 py-2 rounded border border-gray-800 text-gray-500 text-sm hover:border-pink-700 hover:text-pink-400 transition';
+    btn.innerHTML = `<div class="font-bold">${c.key}</div>`;
+    btn.addEventListener('click', () => selectC(c.key));
+    $cButtons.appendChild(btn);
+  });
+
+  // ─── PeerJS ──────────────────────────────────────────────────────
+  function initPeer() {
+    setStatus('connecting');
+
+    peer = new Peer(FACILITATOR_ID, { debug: 0 });
+
+    peer.on('open', id => {
+      console.log('[Host] Online, ID:', id);
+      setStatus('online');
+      startHeartbeat();
+    });
+
+    peer.on('connection', conn => onNewConnection(conn));
+
+    peer.on('error', err => {
+      console.error('[Host] Peer error:', err.type, err);
+      if (err.type === 'unavailable-id') {
+        setStatus('error', 'ID conflict – close other facilitator tabs');
+      } else {
+        setStatus('reconnecting');
+        setTimeout(() => { try { peer.reconnect(); } catch(e) {} }, 3000);
+      }
+    });
+
+    peer.on('disconnected', () => {
+      setStatus('reconnecting');
+      setTimeout(() => { try { peer.reconnect(); } catch(e) {} }, 3000);
+    });
+  }
+
+  function setStatus(type, msg) {
+    const map = {
+      connecting:   ['⬤ Connecting…',   'border-gray-700 text-yellow-400'],
+      online:       ['⬤ ONLINE',         'border-green-700 text-green-400'],
+      reconnecting: ['⬤ Reconnecting…',  'border-yellow-700 text-yellow-400'],
+      error:        [`⬤ ${msg||'Error'}`, 'border-red-800 text-red-400'],
+    };
+    const [text, cls] = map[type] || map.error;
+    $statusBadge.textContent = text;
+    $statusBadge.className   = `text-xs px-3 py-1 rounded-full border inline-block ${cls}`;
+  }
+
+  // ─── Connection handling ──────────────────────────────────────────
+  function onNewConnection(conn) {
+    conn.on('open', () => {
+      conn.on('data',  data => onPlayerMessage(conn, data));
+      conn.on('close', ()   => onPeerDisconnect(conn.peer));
+      conn.on('error', ()   => onPeerDisconnect(conn.peer));
+    });
+  }
+
+  function onPlayerMessage(conn, data) {
+    if (data.type === 'JOIN') {
+      const { playerId, name } = data;
+
+      if (players[playerId]) {
+        // Reconnect
+        players[playerId].conn      = conn;
+        players[playerId].connected = true;
+        players[playerId].name      = name;
+        updateCard(playerId);
+      } else {
+        // New player
+        seatCounter++;
+        players[playerId] = { name, conn, connected: true, votes: {}, seat: seatCounter };
+        createCard(playerId);
+        hideEmpty();
+      }
+
+      updateCounts();
+
+      // Sync state back to this player
+      safeSend(conn, {
+        type:     'WELCOME',
+        playerId,
+        seat:     players[playerId].seat,
+        currentC,
+        hasVoted: currentC ? !!players[playerId].votes[currentC] : false,
+        phase,
+      });
+
+    } else if (data.type === 'VOTE') {
+      onVote(data.playerId, data.c);
+
+    } else if (data.type === 'HEARTBEAT_ACK') {
+      // connection confirmed alive
+    }
+  }
+
+  function onVote(playerId, c) {
+    if (!players[playerId] || c !== currentC) return;
+    players[playerId].votes[c] = true;
+    updateCard(playerId);
+    refreshVoteDisplay();
+  }
+
+  function onPeerDisconnect(peerId) {
+    const playerId = Object.keys(players).find(id => players[id].conn?.peer === peerId);
+    if (!playerId) return;
+    players[playerId].connected = false;
+    updateCard(playerId);
+    updateCounts();
+  }
+
+  // ─── Player cards ─────────────────────────────────────────────────
+  function createCard(playerId) {
+    const p   = players[playerId];
+    const div = document.createElement('div');
+    div.id        = `card-${playerId}`;
+    div.className = 'player-card pop-in border border-gray-800 rounded p-2 text-center select-none';
+    div.innerHTML = `
+      <div class="text-xs text-gray-700">#${p.seat}</div>
+      <div class="text-sm font-bold mt-1 truncate player-name">${esc(p.name)}</div>
+      <div class="mt-1.5 text-xs vote-status text-gray-700">—</div>`;
+    $grid.appendChild(div);
+  }
+
+  function updateCard(playerId) {
+    const card = document.getElementById(`card-${playerId}`);
+    if (!card) return;
+    const p = players[playerId];
+
+    card.querySelector('.player-name').textContent = p.name;
+
+    const vEl = card.querySelector('.vote-status');
+    card.classList.remove('voted', 'disconnected');
+    card.style.borderColor = '';
+
+    if (!p.connected) {
+      card.classList.add('disconnected');
+      card.style.borderColor = '#333';
+      vEl.textContent = 'offline';
+      vEl.className   = 'mt-1.5 text-xs vote-status text-gray-700';
+    } else if (currentC && p.votes[currentC]) {
+      card.classList.add('voted');
+      vEl.textContent = '✓ VOTED';
+      vEl.className   = 'mt-1.5 text-xs vote-status text-green-400 font-bold';
+    } else {
+      card.style.borderColor = '#1f2937';
+      vEl.textContent = currentC ? '○ pending' : '—';
+      vEl.className   = 'mt-1.5 text-xs vote-status text-gray-700';
+    }
+  }
+
+  function updateAllCards() {
+    Object.keys(players).forEach(id => updateCard(id));
+  }
+
+  function hideEmpty() {
+    if ($emptyState.parentNode === $grid) $grid.removeChild($emptyState);
+  }
+
+  function updateCounts() {
+    const connected = Object.values(players).filter(p => p.connected).length;
+    $countConn.textContent  = connected;
+    $countTotal.textContent = Object.keys(players).length;
+  }
+
+  // ─── Vote display ─────────────────────────────────────────────────
+  function refreshVoteDisplay() {
+    if (!currentC) return;
+    const connected = Object.values(players).filter(p => p.connected);
+    const voted     = connected.filter(p => p.votes[currentC]);
+    const pct       = connected.length ? Math.round((voted.length / connected.length) * 100) : 0;
+
+    $votePct.textContent  = `${voted.length} / ${connected.length} (${pct}%)`;
+    $voteBar.style.width  = `${pct}%`;
+  }
+
+  // ─── 7Cs logic ───────────────────────────────────────────────────
+  function selectC(cKey) {
+    if (completedCs.has(cKey)) return;
+    currentC = cKey;
+    phase    = 'voting';
+
+    // Highlight active button
+    document.querySelectorAll('.c-select-btn').forEach(btn => {
+      btn.classList.remove('border-green-600', 'text-green-400', 'bg-green-950');
+      btn.classList.add('border-gray-800', 'text-gray-500');
+    });
+    const active = document.getElementById(`c-btn-${cKey}`);
+    if (active) {
+      active.classList.remove('border-gray-800', 'text-gray-500');
+      active.classList.add('border-green-600', 'text-green-400', 'bg-green-950');
+    }
+
+    $activeCDisplay.classList.remove('hidden');
+    $activeCName.textContent = cKey;
+    $btnNext.disabled        = false;
+    refreshVoteDisplay();
+
+    broadcast({ type: 'START_VOTE', c: cKey });
+    updateAllCards();
+  }
+
+  $btnNext.addEventListener('click', () => {
+    if (!currentC) return;
+
+    // Freeze score
+    const connected = Object.values(players).filter(p => p.connected);
+    const voted     = connected.filter(p => p.votes[currentC]);
+    const pct       = connected.length ? Math.round((voted.length / connected.length) * 100) : 0;
+    scores[currentC] = pct;
+    completedCs.add(currentC);
+
+    // Mark button done
+    const doneBtn = document.getElementById(`c-btn-${currentC}`);
+    if (doneBtn) {
+      doneBtn.disabled = true;
+      doneBtn.innerHTML += ' <span class="text-yellow-500 text-xs">✓</span>';
+      doneBtn.classList.add('opacity-40');
+    }
+
+    currentC = null;
+    $activeCDisplay.classList.add('hidden');
+    $btnNext.disabled = true;
+    if (completedCs.size >= 7) $btnReveal.disabled = false;
+
+    broadcast({ type: 'ROUND_END' });
+    updateAllCards();
+    $voteBar.style.width = '0%';
+  });
+
+  $btnReveal.addEventListener('click', () => {
+    showReveal();
+    broadcast({ type: 'REVEAL', scores });
+  });
+
+  document.getElementById('btn-restart').addEventListener('click', () => {
+    if (confirm('Start a new session? All scores will be reset.')) location.reload();
+  });
+
+  // ─── Reveal / Radar chart ─────────────────────────────────────────
+  function showReveal() {
+    phase = 'reveal';
+    $phaseVoting.classList.add('hidden');
+    $phaseReveal.classList.remove('hidden');
+
+    const labels = SEVEN_CS.map(c => c.key);
+    const data   = labels.map(k => scores[k] ?? 0);
+
+    new Chart(document.getElementById('radar-chart').getContext('2d'), {
+      type: 'radar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Problem flagged (%)',
+          data,
+          backgroundColor: 'rgba(0,255,136,0.12)',
+          borderColor: '#00ff88',
+          pointBackgroundColor: '#ff006e',
+          pointBorderColor: '#ff006e',
+          pointRadius: 5,
+          borderWidth: 2,
+        }],
+      },
+      options: {
+        responsive: true,
+        scales: {
+          r: {
+            beginAtZero: true,
+            max: 100,
+            ticks:        { color: '#555', stepSize: 25, backdropColor: 'transparent' },
+            grid:         { color: '#1a1a1a' },
+            angleLines:   { color: '#1a1a1a' },
+            pointLabels:  { color: '#ff006e', font: { size: 12, weight: 'bold', family: 'Courier New' } },
+          },
+        },
+        plugins: {
+          legend: { labels: { color: '#777', font: { family: 'Courier New' } } },
+        },
+      },
+    });
+
+    // Score table
+    const $breakdown = document.getElementById('score-breakdown');
+    $breakdown.innerHTML = '';
+    SEVEN_CS.forEach(c => {
+      const s    = scores[c.key] ?? 0;
+      const col  = s >= 60 ? 'text-red-400' : s >= 35 ? 'text-yellow-400' : 'text-green-400';
+      const bar  = `<div class="w-full h-1 bg-gray-800 rounded mt-1.5"><div class="h-full rounded" style="width:${s}%;background:${s>=60?'#f87171':s>=35?'#facc15':'#4ade80'}"></div></div>`;
+      $breakdown.innerHTML += `
+        <div class="border border-gray-800 rounded px-3 py-2">
+          <div class="flex justify-between items-center">
+            <span class="text-sm text-gray-300">${c.key}</span>
+            <span class="font-bold ${col}">${s}%</span>
+          </div>
+          ${bar}
+        </div>`;
+    });
+  }
+
+  // ─── Messaging helpers ────────────────────────────────────────────
+  function broadcast(msg) {
+    Object.values(players).forEach(p => {
+      if (p.connected && p.conn) safeSend(p.conn, msg);
+    });
+  }
+
+  function safeSend(conn, msg) {
+    try { conn.send(msg); } catch(e) { console.warn('send failed', e); }
+  }
+
+  // ─── Heartbeat ────────────────────────────────────────────────────
+  function startHeartbeat() {
+    heartbeatTmr = setInterval(() => broadcast({ type: 'HEARTBEAT' }), HEARTBEAT_INTERVAL);
+  }
+
+  // ─── Utilities ────────────────────────────────────────────────────
+  function esc(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ─── Boot ─────────────────────────────────────────────────────────
+  initPeer();
+  </script>
+</body>
+</html>
